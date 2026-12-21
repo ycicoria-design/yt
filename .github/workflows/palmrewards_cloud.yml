@@ -28,8 +28,10 @@ jobs:
         run: python palmrewards_cloud/factory.py
       - name: Confirm media files exist
         run: |
-          test "$(find palmrewards_cloud/output -maxdepth 1 -name '*.mp4' | wc -l)" -eq 3
-          for f in palmrewards_cloud/output/*.mp4; do
+          test -s palmrewards_cloud/output/gaming-milestone-tracking.mp4
+          test -s palmrewards_cloud/output/surveys-in-real-life.mp4
+          test -s palmrewards_cloud/output/rewards-store-preview.mp4
+          for f in palmrewards_cloud/output/gaming-milestone-tracking.mp4 palmrewards_cloud/output/surveys-in-real-life.mp4 palmrewards_cloud/output/rewards-store-preview.mp4; do
             ffprobe -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate -of csv=p=0 "$f"
           done
       - name: Save videos for user review (never auto-publish)
@@ -37,7 +39,9 @@ jobs:
         with:
           name: palmrewards-premium-shorts
           path: |
-            palmrewards_cloud/output/*.mp4
+            palmrewards_cloud/output/gaming-milestone-tracking.mp4
+            palmrewards_cloud/output/surveys-in-real-life.mp4
+            palmrewards_cloud/output/rewards-store-preview.mp4
             palmrewards_cloud/output/*.json
           if-no-files-found: error
           retention-days: 3
