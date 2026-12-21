@@ -1,0 +1,43 @@
+name: Palm Rewards - Cinematic Shorts Cloud Render
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'palmrewards_cloud/**'
+      - '.github/workflows/palmrewards_cloud.yml'
+permissions:
+  contents: read
+concurrency:
+  group: palmrewards-short-render
+  cancel-in-progress: false
+jobs:
+  render_review_assets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install FFmpeg and fonts
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+      - name: Install rendering libraries
+        run: python -m pip install --disable-pip-version-check -r palmrewards_cloud/requirements.txt
+      - name: Render three distinct 1080x1920 Shorts for review
+        env:
+          PALM_BATCH_COUNT: '3'
+        run: python palmrewards_cloud/factory.py
+      - name: Confirm media files exist
+        run: |
+          test "$(find palmrewards_cloud/output -maxdepth 1 -name '*.mp4' | wc -l)" -eq 3
+          for f in palmrewards_cloud/output/*.mp4; do
+            ffprobe -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate -of csv=p=0 "$f"
+          done
+      - name: Save videos for user review (never auto-publish)
+        uses: actions/upload-artifact@v4
+        with:
+          name: palmrewards-premium-shorts
+          path: |
+            palmrewards_cloud/output/*.mp4
+            palmrewards_cloud/output/*.json
+          if-no-files-found: error
+          retention-days: 3
