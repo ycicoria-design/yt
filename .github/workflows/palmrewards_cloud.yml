@@ -1,6 +1,12 @@
 name: Palm Rewards - Cinematic Shorts Cloud Render
 on:
   workflow_dispatch:
+    inputs:
+      candidate_offset:
+        description: 'Existing concepts 0-2; new review candidates 3-7. Use 3 for an intentional first batch or retry.'
+        required: true
+        default: '3'
+        type: string
   pull_request:
     paths:
       - 'palmrewards_cloud/**'
@@ -47,15 +53,17 @@ jobs:
         id: plan
         shell: bash
         run: |
-          # At the time of this proposed patch, the workflow was on run 3.
-          # Reserve run numbers 4-5 for the review PR and initial validation.
-          # First production run after merge is expected to be 6.
-          # If this number has shifted, adjust before merging; do NOT wrap the index.
-          n=${GITHUB_RUN_NUMBER}
-          if (( n < 6 )); then
+          # Main merge renders new concepts once. Cron never wraps the bank.
+          # Manual dispatch is intentional, with an explicit batch offset.
+          if [[ "${{ github.event_name }}" == "push" ]]; then
             offset=3
+          elif [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            offset="${{ inputs.candidate_offset }}"
           else
-            offset=$(( 3 + (n - 6) * 5 ))
+            offset=8
+          fi
+          if ! [[ "$offset" =~ ^[0-9]+$ ]]; then
+            echo "Invalid offset"; exit 1
           fi
           echo "offset=$offset" >> "$GITHUB_OUTPUT"
           echo "Selecting story offset $offset; no wrapping and no repeat uploads"
