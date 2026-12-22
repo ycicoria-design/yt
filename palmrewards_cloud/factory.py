@@ -46,6 +46,17 @@ STORIES = [
         ("shopping", "CHECK THE REWARD STORE", "Available options vary by region."),
     ]},
 ]
+
+# This finite review-only editorial reserve must be replenished with genuinely new footage.
+# Source-checked against public Palm Rewards guides on 2026-12-21.
+STORIES.extend([
+ {"id":"before-your-first-offer","accent":(41,229,190),"title":"Earn Money Online? Check Your First Offer Rules #Shorts","source_reference":"https://palmrewards.com/guides/first-offer","blurb":"Check your eligible offer's requirements and follow its tracked link. Only confirmed eligible completions earn redeemable Palm Points.","shots":[("phone2","BEFORE YOU START","Eligible offers have specific rules."),("shopping","CHECK REQUIREMENTS","Device, deadlines and reward details."),("gaming","USE THE TRACKED LINK","Some offers require first-time installs."),("phone2","VERIFIED POINTS","Explore eligible activities for free.")]},
+ {"id":"why-surveys-screen-you-out","accent":(245,180,85),"title":"Why Paid Surveys Screen You Out #Shorts","source_reference":"https://palmrewards.com/guides/how-paid-surveys-work","blurb":"Surveys seek specific audiences. Accepted eligible survey completions can earn Palm Points; not every survey is available to every person.","shots":[("phone","NOT EVERY SURVEY FITS","Researchers need specific audiences."),("phone2","SCREEN-OUTS HAPPEN","Some surveys close or reach quotas."),("shopping","ANSWER HONESTLY","Follow provider instructions."),("phone","CONFIRMED SURVEYS","Earn eligible Palm Points.")]},
+ {"id":"real-video-task-or-random-view","accent":(145,176,255),"title":"Can Watching Videos Earn Money Online? #Shorts","source_reference":"https://palmrewards.com/guides/earn-money-watching-youtube-videos","blurb":"Watching random videos does not earn Palm Points. Only eligible provider-listed video tasks correctly tracked and verified can count.","shots":[("phone2","RANDOM VIDEOS? NO.","Normal viewing does not earn points."),("phone","FIND ELIGIBLE TASKS","Participating provider offers only."),("shopping","FOLLOW THE TASK RULES","Tracking and verification matter."),("phone2","EARN CONFIRMED POINTS","Check available offers at Palm Rewards.")]},
+ {"id":"reward-availability-by-country","accent":(236,152,255),"title":"Gift Cards and Game Rewards Vary by Country #Shorts","source_reference":"https://palmrewards.com/guides/earn-gift-cards-online","blurb":"Gift cards and gaming rewards vary by region, provider and inventory. Review today's available store and its point requirements.","shots":[("shopping","REWARDS VARY","Country and stock can change options."),("phone2","CHECK YOUR REGION","Different offers may appear."),("shopping","VIEW REWARD COSTS","Use the current store for details."),("phone","JOIN FREE","Earn verified Palm Points on eligible tasks.")]},
+ {"id":"game-install-tracking","accent":(0,212,255),"title":"Earn Rewards Playing Games? Track Your Install #Shorts","source_reference":"https://palmrewards.com/guides/get-paid-to-play-games","blurb":"Eligible game offers may require a tracked first-time install and specific milestones. Start from the offer and read all terms.","shots":[("gaming","WAIT BEFORE INSTALLING","Some offers require a new user."),("gaming2","OPEN THE OFFER FIRST","Use the tracked provider link."),("phone2","CHECK YOUR MILESTONE","Level, device and deadline matter."),("gaming","COMPLETE. VERIFY. EARN.","Eligible completions add Palm Points.")]}
+])
+
 SHOT_SECONDS = 4.8
 
 def command(argv):
@@ -180,7 +191,9 @@ def make(story, index):
         "story": story["id"], "filename": final.name,
         "sha256": hashlib.sha256(final.read_bytes()).hexdigest(),
         "credits": list(credits.values()),
-        "title": story["id"].replace("-", " ").title() + " | Palm Rewards #Shorts",
+        "title": story.get("title", story["id"].replace("-", " ").title() + " | Palm Rewards #Shorts"),
+        "description": ("Join Palm Rewards free: https://palmrewards.com/signup?utm_source=youtube&utm_medium=video&utm_campaign=palm_rewards&utm_content=" + story["id"] + "\n\n" + story.get("blurb", "Explore eligible Palm Rewards tasks and redeem confirmed Palm Points for available rewards.") + "\n\nEligibility and availability vary. No guaranteed earnings.\n\n#EarnMoneyOnline #PalmRewards #Shorts"),
+        "source_reference": story.get("source_reference"),
         "privacy": "private", "status": "RENDERED_NOT_UPLOADED",
         "reviewed": False, "length_seconds": seconds
     }
@@ -188,6 +201,11 @@ def make(story, index):
     print("RENDERED:", final.name, final.stat().st_size)
 
 if __name__ == "__main__":
-    count = max(1, min(int(os.environ.get("PALM_BATCH_COUNT", "1")), len(STORIES)))
-    for index, storyboard in enumerate(STORIES[:count]):
+    start = max(0, int(os.environ.get("PALM_BATCH_OFFSET", "0")))
+    count = max(0, min(int(os.environ.get("PALM_BATCH_COUNT", "5")), len(STORIES) - start))
+    selected = STORIES[start:start + count]
+    for index, storyboard in enumerate(selected, start=start):
         make(storyboard, index)
+    (OUT / "batch-index.json").write_text(json.dumps({"candidate_ids": [story["id"] for story in selected], "rendered_count": len(selected), "requires_manual_qa": True, "never_autopublish": True}, indent=2))
+    if not selected:
+        print("EDITORIAL_BANK_EXHAUSTED: no new concepts; will not repeat previous Shorts")
