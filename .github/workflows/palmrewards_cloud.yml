@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Compile Python and assert five unique new editorial ideas
         run: |
-          python -m py_compile palmrewards_cloud/factory.py
+          python -m py_compile palmrewards_cloud/factory.py palmrewards_cloud/direct_youtube_upload.py
           python - <<'PY'
           import ast
           from pathlib import Path
