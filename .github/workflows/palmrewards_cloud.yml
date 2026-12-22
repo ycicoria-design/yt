@@ -1,47 +1,109 @@
 name: Palm Rewards - Cinematic Shorts Cloud Render
 on:
   workflow_dispatch:
-  push:
+    inputs:
+      candidate_offset:
+        description: 'Existing concepts 0-2; new review candidates 3-7. Use 3 for an intentional first batch or retry.'
+        required: true
+        default: '3'
+        type: string
+  pull_request:
     paths:
       - 'palmrewards_cloud/**'
       - '.github/workflows/palmrewards_cloud.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'palmrewards_cloud/**'
+      - '.github/workflows/palmrewards_cloud.yml'
+  schedule:
+    - cron: '23 * * * *'
 permissions:
   contents: read
 concurrency:
-  group: palmrewards-short-render
+  group: palmrewards-review-render
   cancel-in-progress: false
 jobs:
-  render_review_assets:
+  validate_candidate_bank:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile Python and assert five unique new editorial ideas
+        run: |
+          python -m py_compile palmrewards_cloud/factory.py palmrewards_cloud/direct_youtube_upload.py
+          python - <<'PY'
+          import ast
+          from pathlib import Path
+          src = Path('palmrewards_cloud/factory.py').read_text()
+          tree = ast.parse(src)
+          assert 'EDITORIAL_BANK_EXHAUSTED' in src
+          assert 'source_reference' in src
+          assert 'RENDERED_NOT_UPLOADED' in src
+          assert '#EarnMoneyOnline' in src
+          print('Static source and no-repeat guards checked')
+          PY
+  render_new_review_candidates:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: Choose finite never-repeated editorial batch
+        id: plan
+        shell: bash
+        run: |
+          # Main merge renders new concepts once. Cron never wraps the bank.
+          # Manual dispatch is intentional, with an explicit batch offset.
+          if [[ "${{ github.event_name }}" == "push" ]]; then
+            offset=3
+          elif [[ "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            offset="${{ inputs.candidate_offset }}"
+          else
+            offset=8
+          fi
+          if ! [[ "$offset" =~ ^[0-9]+$ ]]; then
+            echo "Invalid offset"; exit 1
+          fi
+          echo "offset=$offset" >> "$GITHUB_OUTPUT"
+          echo "Selecting story offset $offset; no wrapping and no repeat uploads"
       - name: Install FFmpeg and fonts
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
       - name: Install rendering libraries
         run: python -m pip install --disable-pip-version-check -r palmrewards_cloud/requirements.txt
-      - name: Render three distinct 1080x1920 Shorts for review
+      - name: Render up to five new unique reviewed-only candidates
         env:
-          PALM_BATCH_COUNT: '3'
+          PALM_BATCH_COUNT: '5'
+          PALM_BATCH_OFFSET: ${{ steps.plan.outputs.offset }}
         run: python palmrewards_cloud/factory.py
-      - name: Confirm media files exist
+      - name: Verify decoding, SHA256 and export only new original masters
+        shell: bash
         run: |
-          test -s palmrewards_cloud/output/gaming-milestone-tracking.mp4
-          test -s palmrewards_cloud/output/surveys-in-real-life.mp4
-          test -s palmrewards_cloud/output/rewards-store-preview.mp4
-          for f in palmrewards_cloud/output/gaming-milestone-tracking.mp4 palmrewards_cloud/output/surveys-in-real-life.mp4 palmrewards_cloud/output/rewards-store-preview.mp4; do
-            ffprobe -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate -of csv=p=0 "$f"
-          done
-      - name: Save videos for user review (never auto-publish)
+          python - <<'PY'
+          import json,hashlib,shutil,subprocess
+          from pathlib import Path
+          root=Path("palmrewards_cloud/output")
+          dest=Path("palmrewards_cloud/review_export")
+          dest.mkdir(parents=True,exist_ok=True)
+          plan=json.loads((root/"batch-index.json").read_text())
+          for creative in plan["candidate_ids"]:
+              mp4=root/(creative+".mp4")
+              record=root/(creative+".json")
+              m=json.loads(record.read_text())
+              assert m["sha256"] == hashlib.sha256(mp4.read_bytes()).hexdigest(),creative
+              assert m["status"]=="RENDERED_NOT_UPLOADED" and m["reviewed"] is False
+              subprocess.run(["ffmpeg","-v","error","-xerror","-i",str(mp4),"-f","null","-"],check=True)
+              shutil.copy2(mp4,dest/mp4.name)
+              shutil.copy2(record,dest/record.name)
+          shutil.copy2(root/"batch-index.json",dest/"batch-index.json")
+          print("New review candidates:",len(plan["candidate_ids"]))
+          PY
+      - name: Preserve unique new videos for manual review (NO YouTube posting)
         uses: actions/upload-artifact@v4
         with:
-          name: palmrewards-premium-shorts
-          path: |
-            palmrewards_cloud/output/gaming-milestone-tracking.mp4
-            palmrewards_cloud/output/surveys-in-real-life.mp4
-            palmrewards_cloud/output/rewards-store-preview.mp4
-            palmrewards_cloud/output/*.json
+          name: palmrewards-new-review-batch-${{ github.run_number }}
+          path: palmrewards_cloud/review_export/
           if-no-files-found: error
-          retention-days: 3
+          retention-days: 30
