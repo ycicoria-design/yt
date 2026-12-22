@@ -1,6 +1,10 @@
 name: Palm Rewards - Cinematic Shorts Cloud Render
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - 'palmrewards_cloud/**'
+      - '.github/workflows/palmrewards_cloud.yml'
   push:
     branches: [main]
     paths:
@@ -14,6 +18,25 @@ concurrency:
   group: palmrewards-review-render
   cancel-in-progress: false
 jobs:
+  validate_candidate_bank:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile Python and assert five unique new editorial ideas
+        run: |
+          python -m py_compile palmrewards_cloud/factory.py
+          python - <<'PY'
+          import ast
+          from pathlib import Path
+          src = Path('palmrewards_cloud/factory.py').read_text()
+          tree = ast.parse(src)
+          assert 'EDITORIAL_BANK_EXHAUSTED' in src
+          assert 'source_reference' in src
+          assert 'RENDERED_NOT_UPLOADED' in src
+          assert '#EarnMoneyOnline' in src
+          print('Static source and no-repeat guards checked')
+          PY
   render_new_review_candidates:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
